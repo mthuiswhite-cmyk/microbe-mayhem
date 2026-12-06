@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <!-- Mobile Full-Screen Web App Meta Tags (iOS & Android) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Microbe Mayhem">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0b0618">
+    <title>Microbe Mayhem: Petri Dish Panic</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #0b0618;
+            font-family: 'Nunito', sans-serif;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Safe-area padding helpers for iPhone notches & home bars */
+        .safe-hud {
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+            padding-right: max(0.75rem, env(safe-area-inset-right));
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+        }
+        .safe-top-right {
+            top: max(0.75rem, env(safe-area-inset-top));
+            right: max(0.75rem, env(safe-area-inset-right));
+        }
+        h1, h2, h3, .font-cartoon {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .petri-panel {
+            background: rgba(20, 14, 46, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .btn-juicy {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
+        }
+        .btn-juicy:hover {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.08);
+        }
+        .btn-juicy:active {
+            transform: translateY(3px) scale(0.98);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 18px rgba(163, 230, 53, 0.35); }
+            50% { box-shadow: 0 0 32px rgba(56, 189, 248, 0.6); }
+        }
+        .glow-ring {
+            animation: pulseGlow 2.4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="select-none text-white">
+
+    <!-- Main Fullscreen Petri Dish Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top-Right Audio Toggle (Compact & tucked into the corner) -->
+    <button id="muteBtn" aria-label="Toggle Sound" class="fixed safe-top-right z-50 petri-panel hover:bg-white/20 text-white p-2.5 rounded-2xl shadow-lg transition transform active:scale-95 flex items-center justify-center">
+        <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-lime-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+        </svg>
+        <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-rose-400 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+        </svg>
+    </button>
+
+    <!-- IN-GAME HUD OVERLAY (Open top playfield, compact corner & bottom HUD) -->
+    <div id="hudOverlay" class="fixed inset-0 pointer-events-none z-20 hidden flex-col justify-between safe-hud sm:p-4">
+        
+        <!-- Ultra-Minimal Top Row: Only a sleek, compact Mass & Stage pill in the top-left corner -->
+        <div class="flex items-start justify-start">
+            <div class="petri-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-lg">
+                <span class="text-xl leading-none">🦠</span>
+                <div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="massDisplay" class="font-cartoon text-lg sm:text-xl font-bold text-lime-400 leading-none">20</span>
+                        <span class="text-[10px] uppercase tracking-wider text-purple-300 font-extrabold">ng</span>
+                        <span id="stageDisplay" class="text-[11px] font-bold text-amber-300 ml-1">Harmless Tickle</span>
+                    </div>
+                    <div class="w-28 sm:w-36 h-1.5 bg-white/10 rounded-full overflow-hidden mt-1">
+                        <div id="stageBar" class="h-full bg-gradient-to-r from-lime-400 via-cyan-400 to-fuchsia-400 rounded-full transition-all duration-200" style="width: 15%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Controls, Petri News Ticker & Minimap -->
+        <div class="flex items-end justify-between gap-2">
+            <!-- Left Side: Active Powerups + Sneeze Dash Button -->
+            <div class="flex flex-col items-start gap-2">
+                <div id="activeBuffs" class="flex flex-wrap gap-1.5"></div>
+                <div class="pointer-events-auto flex flex-col items-start gap-1">
+                    <button id="sneezeBtn" class="btn-juicy bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-cartoon font-bold px-5 py-3 sm:px-5 sm:py-3 rounded-2xl flex items-center gap-2 text-sm sm:text-base border-2 border-amber-200">
+                        <span class="text-xl">🤧</span>
+                        <div class="text-left leading-tight">
+                            <div>SNEEZE DASH</div>
+                            <div class="text-[10px] sm:text-xs font-sans font-extrabold opacity-80">[TAP / SPACE]</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Center Bottom: Compact Petri News Ticker -->
+            <div class="hidden sm:flex petri-panel rounded-2xl px-4 py-2 items-center gap-2 max-w-md shadow-lg">
+                <span class="bg-rose-500 text-white text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider shrink-0 animate-pulse">Petri News</span>
+                <p id="newsTicker" class="text-xs sm:text-sm font-bold text-cyan-200 truncate">Scientists report a suspiciously adorable blob wiggling near Sector 4!</p>
+            </div>
+
+            <!-- Right Side: Petri Radar Minimap -->
+            <div class="petri-panel p-1.5 rounded-2xl shadow-lg">
+                <canvas id="minimapCanvas" width="96" height="96" class="rounded-xl block bg-slate-950/80"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- START / TITLE SCREEN OVERLAY -->
+    <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-sm">
+        <div class="petri-panel rounded-3xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-8 shadow-2xl border-2 border-purple-400/30 text-center relative">
+            <div class="inline-flex items-center gap-2 bg-lime-400/20 border border-lime-400/40 text-lime-300 text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full mb-3">
+                <span>🧪</span> Lab Containment Breach #404
+            </div>
+
+            <h1 class="text-4xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-lime-300 via-cyan-300 to-fuchsia-400 bg-clip-text text-transparent drop-shadow-sm">
+                MICROBE MAYHEM
+            </h1>
+            <p class="font-cartoon text-lg sm:text-xl text-amber-300 -mt-1 mb-4">Petri Dish Panic</p>
+
+            <p class="text-xs sm:text-sm text-purple-100/90 leading-relaxed mb-5">
+                Start as a microscopic speck with big dreams! Gobble smaller germs, slurp <span class="text-lime-300 font-bold">Protein Globs</span>, snag <span class="text-amber-300 font-bold">Vitamin C</span> &amp; <span class="text-cyan-300 font-bold">Caffeine</span>, and avoid <span class="text-rose-400 font-bold">Antibiotic Pills</span>!
+            </p>
+
+            <!-- Pathogen Customization -->
+            <div class="bg-black/30 rounded-2xl p-4 mb-5 border border-white/10 text-left">
+                <label for="playerNameInput" class="block text-xs font-extrabold uppercase tracking-wider text-purple-300 mb-1.5">
+                    Name Your Pathogen
+                </label>
+                <div class="flex gap-2 mb-3">
+                    <input id="playerNameInput" type="text" maxlength="16" value="Captain Sniffles" placeholder="Enter germ name..." class="w-full bg-white/10 border border-white/20 rounded-xl px-3.5 py-2 text-white font-bold text-sm focus:outline-none focus:border-lime-400">
+                    <button id="randomNameBtn" title="Random Funny Name" class="bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl px-3 py-2 text-lg transition active:scale-95">🎲</button>
+                </div>
+
+                <label class="block text-xs font-extrabold uppercase tracking-wider text-purple-300 mb-1.5">
+                    Choose Strain Mutation Color
+                </label>
+                <div id="colorPicker" class="flex flex-wrap gap-2.5 justify-between">
+                    <!-- Color buttons injected via JS -->
+                </div>
+            </div>
+
+            <button id="startBtn" class="btn-juicy glow-ring w-full bg-gradient-to-r from-lime-400 via-emerald-400 to-cyan-400 text-slate-950 font-cartoon text-xl sm:text-2xl font-bold py-3.5 rounded-2xl border-2 border-white/60">
+                INFECT THE DISH! 🦠
+            </button>
+
+            <p class="mt-3 text-[11px] sm:text-xs text-purple-300/80 font-semibold">
+                Steer with <span class="text-white font-bold">Touch Drag / Mouse / WASD</span> • <span class="text-amber-300 font-bold">Tap Screen / Space</span> to Dash
+            </p>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameOverScreen" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md">
+        <div class="petri-panel rounded-3xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-8 shadow-2xl border-2 border-rose-500/40 text-center">
+            <div class="text-5xl mb-2">🧼</div>
+            <h2 class="text-3xl sm:text-4xl font-bold text-rose-400 mb-1">SANITIZED!</h2>
+            <p id="deathReasonText" class="text-sm sm:text-base text-purple-100 font-bold mb-5">
+                You were absorbed by Mega-Achoo!
+            </p>
+
+            <div class="grid grid-cols-3 gap-2.5 bg-black/35 rounded-2xl p-3.5 mb-5 border border-white/10">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-purple-300 font-bold">Peak Mass</div>
+                    <div id="statPeakMass" class="font-cartoon text-xl text-lime-400 font-bold">0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-purple-300 font-bold">Germs Eaten</div>
+                    <div id="statGermsEaten" class="font-cartoon text-xl text-cyan-300 font-bold">0</div>
+                </div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-purple-300 font-bold">Rank</div>
+                    <div id="statRank" class="font-cartoon text-sm sm:text-base text-amber-300 font-bold leading-tight mt-1">Tickle</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="menuBtn" class="btn-juicy w-full bg-gradient-to-r from-lime-400 via-emerald-400 to-cyan-400 text-slate-950 font-cartoon text-lg sm:text-xl font-bold py-3.5 rounded-2xl border-2 border-white/60">
+                    NEW NAME &amp; COLOR 🎨
+                </button>
+                <button id="restartBtn" class="btn-juicy w-full bg-white/15 hover:bg-white/25 text-white font-cartoon text-base sm:text-lg font-bold py-3 rounded-2xl border border-white/25">
+                    QUICK REPLAY (SAME GERM) 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * MICROBE MAYHEM: PETRI DISH PANIC
+         * Self-contained HTML5 Canvas game with procedural Web Audio sound effects,
+         * soft-body wobbly virus rendering, floating mobile thumbstick, and comedic commentary.
+         */
+
+        // ==========================================
+        // 1. PROCEDURAL SOUND ENGINE (WEB AUDIO API)
+        // ==========================================
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+            playPop(pitch = 420) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(pitch, now);
+                osc.frequency.exponentialRampToValueAtTime(pitch * 1.9, now + 0.08);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            }
+            playGulp() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.exponentialRampToValueAtTime(560, now + 0.14);
+                osc.frequency.exponentialRampToValueAtTime(320, now + 0.24);
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            }
+            playSneeze() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Filtered white noise burst for a cartoon "ACHOO!"
+                const bufferSize = this.ctx.sampleRate * 0.24;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(2400, now + 0.12);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.26, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            playPowerup() {
+                if (this.muted || !this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.055;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                });
+            }
+            playOuch() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.linearRampToValueAtTime(95, now + 0.38);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+        }
+
+        const sfx = new SoundFX();
+
+        // ==========================================
+        // 2. GAME CONFIGURATION & HUMOR DATA
+        // ==========================================
+        const WORLD_RADIUS = 2400;
+        const STRAIN_COLORS = [
+            { name: 'Toxic Lime', main: '#84cc16', glow: '#bef264', spike: '#ecfccb' },
+            { name: 'Electric Berry', main: '#d946ef', glow: '#f0abfc', spike: '#fae8ff' },
+            { name: 'Neon Cyan', main: '#06b6d4', glow: '#67e8f9', spike: '#cffafe' },
+            { name: 'Tangerine Fever', main: '#f97316', glow: '#fdba74', spike: '#ffedd5' },
+            { name: 'Bubblegum Rash', main: '#f43f5e', glow: '#fda4af', spike: '#ffe4e6' },
+            { name: 'Radioactive Gold', main: '#eab308', glow: '#fde047', spike: '#fef9c3' }
+        ];
+
+        const FUNNY_PLAYER_NAMES = [
+            'Captain Sniffles', 'Sir Sneeze-a-Lot', 'Baron Von Booger',
+            'Professor Tickle', 'Agent Achoo', 'Count Coughula',
+            'Doctor Goober', 'General Germy', 'Lord Itchy', 'Fuzzy Wuzzy'
+        ];
+
+        const BOT_NAMES = [
+            'Lil Sneezy', 'Booger Bob', 'Tickle Monster', 'Cough Drop',
+            'Moldy Cheese', 'Dust Bunny', 'Stinky Sock', 'Gooey Gus',
+            'Wiggly Willy', 'Micro Mike', 'Snot Rocket', 'Fever Dream',
+            'Chilly Willy', 'Germy Wormy', 'Blob Ross', 'Sir Drools',
+            'Yawnzilla', 'Itchy & Scratchy', 'Puddle Jumper', 'Zit Zapper',
+            'Sneeze Louise', 'Cheeky Cell', 'Bacterium Bob', 'Giggle Germ'
+        ];
+
+        const EVOLUTION_STAGES = [
+            { minMass: 0, title: 'Harmless Tickle' },
+            { minMass: 60, title: 'Mild Sniffle' },
+            { minMass: 150, title: 'Classroom Menace' },
+            { minMass: 320, title: 'Monday Morning Flu' },
+            { minMass: 650, title: 'Outbreak VIP' },
+            { minMass: 1200, title: 'Pandemic Celebrity' },
+            { minMass: 2200, title: 'Supreme Superbug' }
+        ];
+
+        const QUIPS_EAT = [
+            'SLURP!', 'NOM NOM!', 'TASTES LIKE CHICKEN!', 'YOINK!',
+            'GET IN MY MEMBRANE!', 'DELICIOUS!', 'CHOMP!', 'BURP!'
+        ];
+
+        const QUIPS_SNEEZE = [
+            'ACHOO!!', 'GESUNDHEIT!', 'EXCUSE ME!', 'TURBO SNIFFLE!'
+        ];
+
+        // ==========================================
+        // 3. CANVAS & UI SETUP
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const hudOverlay = document.getElementById('hudOverlay');
+        const playerNameInput = document.getElementById('playerNameInput');
+        const randomNameBtn = document.getElementById('randomNameBtn');
+        const colorPicker = document.getElementById('colorPicker');
+        let selectedColorIdx = 0;
+
+        // Build strain color selector buttons with googly eyes
+        STRAIN_COLORS.forEach((col, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `w-11 h-11 rounded-full border-2 transition transform hover:scale-110 active:scale-95 flex items-center justify-center gap-1 shadow-md ${idx === 0 ? 'border-white scale-110 ring-2 ring-lime-300' : 'border-white/30'}`;
+            btn.style.backgroundColor = col.main;
+            btn.title = col.name;
+            btn.setAttribute('aria-label', col.name);
+            btn.innerHTML = `
+                <span class="w-2.5 h-2.5 bg-white rounded-full border border-slate-900 flex items-center justify-center">
+                    <span class="w-1.5 h-1.5 bg-slate-950 rounded-full translate-x-[0.5px]"></span>
+                </span>
+                <span class="w-2.5 h-2.5 bg-white rounded-full border border-slate-900 flex items-center justify-center">
+                    <span class="w-1.5 h-1.5 bg-slate-950 rounded-full translate-x-[0.5px]"></span>
+                </span>
+            `;
+            btn.addEventListener('click', () => {
+                selectedColorIdx = idx;
+                Array.from(colorPicker.children).forEach((c, i) => {
+                    c.className = `w-11 h-11 rounded-full border-2 transition transform hover:scale-110 active:scale-95 flex items-center justify-center gap-1 shadow-md ${i === idx ? 'border-white scale-110 ring-2 ring-white' : 'border-white/30'}`;
+                });
+            });
+            colorPicker.appendChild(btn);
+        });
+
+        randomNameBtn.addEventListener('click', () => {
+            const pick = FUNNY_PLAYER_NAMES[Math.floor(Math.random() * FUNNY_PLAYER_NAMES.length)];
+            playerNameInput.value = pick;
+        });
+
+        muteBtn.addEventListener('click', () => {
+            sfx.init();
+            const isMuted = sfx.toggleMute();
+            document.getElementById('soundOnIcon').classList.toggle('hidden', isMuted);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', !isMuted);
+        });
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ==========================================
+        // 4. GAME STATE & ENTITIES
+        // ==========================================
+        let gameState = 'MENU'; // MENU | PLAYING | GAMEOVER
+        let player = null;
+        let bots = [];
+        let pellets = [];
+        let powerups = [];
+        let hazards = [];
+        let particles = [];
+        let floatingTexts = [];
+        let bgBubbles = [];
+
+        let camera = { x: 0, y: 0, zoom: 1 };
+        let screenShake = 0;
+        let stats = { peakMass: 20, germsEaten: 0, deathReason: '' };
+        // Input State (Supports Mouse, Keyboard, and Floating Touch Joystick with Tap-to-Boost)
+        const input = {
+            mouseX: window.innerWidth / 2,
+            mouseY: window.innerHeight / 2,
+            pointerActive: false,
+            touchActive: false,
+            touchId: null,
+            touchStartX: 0,
+            touchStartY: 0,
+            touchCurrX: 0,
+            touchCurrY: 0,
+            touchStartTime: 0,
+            touchMoved: false,
+            keys: {}
+        };
+
+        function massToRadius(mass) {
+            return Math.sqrt(mass) * 4.4;
+        }
+
+        function createVirus(x, y, mass, name, colorObj, isPlayer = false) {
+            return {
+                x,
+                y,
+                vx: 0,
+                vy: 0,
+                mass,
+                radius: massToRadius(mass),
+                name,
+                color: colorObj,
+                isPlayer,
+                wobblePhase: Math.random() * Math.PI * 2,
+                spikeCount: isPlayer ? 12 : 8 + Math.floor(Math.random() * 6),
+                lookAngle: Math.random() * Math.PI * 2,
+                dashCooldown: 0,
+                dashTimer: 0,
+                shieldTimer: 0,
+                caffeineTimer: 0,
+                aiDecisionTimer: 0,
+                aiTargetAngle: Math.random() * Math.PI * 2,
+                expression: 'happy' // happy | hungry | scared
+            };
+        }
+
+        function spawnBackgroundBubbles() {
+            bgBubbles = [];
+            for (let i = 0; i < 65; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * WORLD_RADIUS;
+                bgBubbles.push({
+                    x: Math.cos(angle) * dist,
+                    y: Math.sin(angle) * dist,
+                    r: 18 + Math.random() * 65,
+                    speed: 0.15 + Math.random() * 0.35,
+                    phase: Math.random() * Math.PI * 2,
+                    alpha: 0.03 + Math.random() * 0.05
+                });
+            }
+        }
+
+        function spawnPellet() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = Math.sqrt(Math.random()) * (WORLD_RADIUS - 40);
+            const colors = ['#a3e635', '#38bdf8', '#f472b6', '#facc15', '#c084fc', '#34d399'];
+            pellets.push({
+                x: Math.cos(angle) * dist,
+                y: Math.sin(angle) * dist,
+                mass: 2.2,
+                radius: 6.5,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                pulse: Math.random() * Math.PI * 2
+            });
+        }
+
+        function spawnPowerup() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = Math.sqrt(Math.random()) * (WORLD_RADIUS - 120);
+            const types = [
+                { type: 'vitamin', label: 'Vitamin C', emoji: '🍊', color: '#fb923c' },
+                { type: 'caffeine', label: 'Espresso Shot', emoji: '☕', color: '#38bdf8' },
+                { type: 'cheeto', label: 'Floor Cheeto', emoji: '🧀', color: '#facc15' }
+            ];
+            const pick = types[Math.floor(Math.random() * types.length)];
+            powerups.push({
+                x: Math.cos(angle) * dist,
+                y: Math.sin(angle) * dist,
+                radius: 20,
+                pulse: Math.random() * Math.PI * 2,
+                ...pick
+            });
+        }
+
+        function spawnHazard() {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 280 + Math.sqrt(Math.random()) * (WORLD_RADIUS - 420);
+            hazards.push({
+                x: Math.cos(angle) * dist,
+                y: Math.sin(angle) * dist,
+                radius: 34,
+                rot: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.8
+            });
+        }
+
+        function spawnBot(aroundPlayerMass = 25) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 350 + Math.random() * (WORLD_RADIUS - 420);
+            const bx = Math.cos(angle) * dist;
+            const by = Math.sin(angle) * dist;
+
+            // Mix of smaller prey, peers, and a few intimidating bullies
+            const roll = Math.random();
+            let bMass;
+            if (roll < 0.52) {
+                bMass = Math.max(12, aroundPlayerMass * (0.35 + Math.random() * 0.45));
+            } else if (roll < 0.84) {
+                bMass = aroundPlayerMass * (0.85 + Math.random() * 0.55);
+            } else {
+                bMass = Math.min(1800, aroundPlayerMass * (1.35 + Math.random() * 1.1));
+            }
+
+            const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+            const color = STRAIN_COLORS[Math.floor(Math.random() * STRAIN_COLORS.length)];
+            bots.push(createVirus(bx, by, bMass, name, color, false));
+        }
+
+        function addFloatingText(x, y, text, color = '#ffffff', size = 20) {
+            floatingTexts.push({
+                x, y, text, color, size,
+                vy: -55,
+                life: 1.1,
+                maxLife: 1.1
+            });
+        }
+
+        function spawnParticles(x, y, color, count = 12, speed = 180) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const s = (0.3 + Math.random() * 0.7) * speed;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * s,
+                    vy: Math.sin(a) * s,
+                    radius: 3 + Math.random() * 5,
+                    color,
+                    life: 0.45 + Math.random() * 0.35,
+                    maxLife: 0.8
+                });
+            }
+        }
+
+        function setNews(text) {
+            const ticker = document.getElementById('newsTicker');
+            if (ticker) ticker.textContent = text;
+            newsTimer = 7;
+        }
+
+        function initGame() {
+            sfx.init();
+            const rawName = playerNameInput.value.trim();
+            const pName = rawName.length > 0 ? rawName : 'Captain Sniffles';
+            const pColor = STRAIN_COLORS[selectedColorIdx];
+
+            player = createVirus(0, 0, 22, pName, pColor, true);
+            stats = { peakMass: 22, germsEaten: 0, deathReason: '' };
+
+            bots = [];
+            pellets = [];
+            powerups = [];
+            hazards = [];
+            particles = [];
+            floatingTexts = [];
+
+            spawnBackgroundBubbles();
+            for (let i = 0; i < 260; i++) spawnPellet();
+            for (let i = 0; i < 14; i++) spawnPowerup();
+            for (let i = 0; i < 16; i++) spawnHazard();
+            for (let i = 0; i < 24; i++) spawnBot(24);
+
+            camera.x = 0;
+            camera.y = 0;
+            camera.zoom = 1;
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            hudOverlay.classList.remove('hidden');
+            hudOverlay.classList.add('flex');
+
+            gameState = 'PLAYING';
+            setNews(`${pName} has entered the Petri dish! Scientists are mildly concerned.`);
+        }
+
+        function returnToStartMenu() {
+            sfx.init();
+            sfx.playPop(460);
+
+            gameState = 'MENU';
+            input.pointerActive = false;
+            input.touchActive = false;
+            input.touchId = null;
+            input.keys = {};
+            screenShake = 0;
+
+            // Reset arena entities cleanly for the ambient background menu view
+            player = null;
+            bots = [];
+            pellets = [];
+            powerups = [];
+            hazards = [];
+            particles = [];
+            floatingTexts = [];
+            spawnBackgroundBubbles();
+            for (let i = 0; i < 90; i++) spawnPellet();
+            for (let i = 0; i < 10; i++) spawnBot(30);
+
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            hudOverlay.classList.add('hidden');
+            hudOverlay.classList.remove('flex');
+            startScreen.classList.remove('hidden');
+
+            // Focus the name box so the player can immediately type a new pathogen name
+            setTimeout(() => {
+                playerNameInput.focus();
+                playerNameInput.select();
+            }, 60);
+        }
+
+        function triggerSneezeDash() {
+            if (gameState !== 'PLAYING' || !player) return;
+            if (player.dashCooldown > 0) return;
+
+            sfx.playSneeze();
+            player.dashTimer = 0.34;
+            player.dashCooldown = 2.6;
+            screenShake = 6;
+
+            const boostSpeed = 680;
+            player.vx = Math.cos(player.lookAngle) * boostSpeed;
+            player.vy = Math.sin(player.lookAngle) * boostSpeed;
+
+            const quip = QUIPS_SNEEZE[Math.floor(Math.random() * QUIPS_SNEEZE.length)];
+            addFloatingText(player.x, player.y - player.radius - 16, quip, '#fde047', 22);
+            spawnParticles(
+                player.x - Math.cos(player.lookAngle) * player.radius,
+                player.y - Math.sin(player.lookAngle) * player.radius,
+                '#bef264',
+                16,
+                220
+            );
+        }
+
+        function triggerGameOver(reasonText) {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            input.touchActive = false;
+            input.touchId = null;
+            sfx.playOuch();
+            screenShake = 14;
+
+            hudOverlay.classList.add('hidden');
+            hudOverlay.classList.remove('flex');
+            gameOverScreen.classList.remove('hidden');
+            gameOverScreen.classList.add('flex');
+
+            document.getElementById('deathReasonText').textContent = reasonText;
+            document.getElementById('statPeakMass').textContent = `${Math.floor(stats.peakMass)} ng`;
+            document.getElementById('statGermsEaten').textContent = stats.germsEaten;
+
+            let rankTitle = EVOLUTION_STAGES[0].title;
+            for (const st of EVOLUTION_STAGES) {
+                if (stats.peakMass >= st.minMass) rankTitle = st.title;
+            }
+            document.getElementById('statRank').textContent = rankTitle;
+        }
+
+        // ==========================================
+        // 5. UPDATE SIMULATION LOOP
+        // ==========================================
+        function update(dt) {
+            // Ambient background animation when on Menu / Game Over
+            if (gameState !== 'PLAYING') {
+                bgBubbles.forEach(b => { b.phase += dt * b.speed; });
+                bots.forEach(b => {
+                    b.wobblePhase += dt * 4;
+                    b.x += Math.cos(b.lookAngle) * 35 * dt;
+                    b.y += Math.sin(b.lookAngle) * 35 * dt;
+                    if (Math.hypot(b.x, b.y) > WORLD_RADIUS - 100) {
+                        b.lookAngle += Math.PI * 0.75;
+                    }
+                });
+                return;
+            }
+
+            if (!player) return;
+
+            // Update timers
+            if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+            if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
+            if (player.shieldTimer > 0) player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+            if (player.caffeineTimer > 0) player.caffeineTimer = Math.max(0, player.caffeineTimer - dt);
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 35);
+
+            newsTimer -= dt;
+            if (newsTimer <= 0) {
+                const ambientNews = [
+                    `Local microscope reports ${player.name} is looking extra squishy today.`,
+                    `Reminder: Antibiotic pills taste terrible and shrink your mass!`,
+                    `Floor Cheetos have 100% nutritional value for ambitious viruses.`,
+                    `Scientists are frantically googling "how to stop a giant cartoon germ".`
+                ];
+                setNews(ambientNews[Math.floor(Math.random() * ambientNews.length)]);
+            }
+
+            // Player Steering (Keyboard -> Floating Touch Joystick -> Mouse Pointer)
+            let dirX = 0;
+            let dirY = 0;
+            if (input.keys['ArrowUp'] || input.keys['KeyW']) dirY -= 1;
+            if (input.keys['ArrowDown'] || input.keys['KeyS']) dirY += 1;
+            if (input.keys['ArrowLeft'] || input.keys['KeyA']) dirX -= 1;
+            if (input.keys['ArrowRight'] || input.keys['KeyD']) dirX += 1;
+
+            if (dirX !== 0 || dirY !== 0) {
+                const len = Math.hypot(dirX, dirY);
+                dirX /= len;
+                dirY /= len;
+                player.lookAngle = Math.atan2(dirY, dirX);
+            } else if (input.touchActive) {
+                // Floating virtual thumbstick steering relative to initial touch anchor
+                const dx = input.touchCurrX - input.touchStartX;
+                const dy = input.touchCurrY - input.touchStartY;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 8) {
+                    const maxJoyRadius = 56;
+                    const throttle = Math.min(1, dist / maxJoyRadius);
+                    dirX = (dx / dist) * throttle;
+                    dirY = (dy / dist) * throttle;
+                    player.lookAngle = Math.atan2(dy, dx);
+                }
+            } else if (input.pointerActive) {
+                // Mouse steering relative to screen center
+                const dx = input.mouseX - canvas.width / 2;
+                const dy = input.mouseY - canvas.height / 2;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 14) {
+                    const throttle = Math.min(1, dist / 140);
+                    dirX = (dx / dist) * throttle;
+                    dirY = (dy / dist) * throttle;
+                    player.lookAngle = Math.atan2(dy, dx);
+                }
+            }
+
+            // Base speed scales smoothly with mass (larger viruses are slightly heavier)
+            let baseSpeed = Math.max(135, 310 - Math.pow(player.mass, 0.36) * 8.5);
+            if (player.caffeineTimer > 0) baseSpeed *= 1.48;
+
+            if (player.dashTimer <= 0) {
+                const targetVx = dirX * baseSpeed;
+                const targetVy = dirY * baseSpeed;
+                player.vx += (targetVx - player.vx) * Math.min(1, dt * 8);
+                player.vy += (targetVy - player.vy) * Math.min(1, dt * 8);
+            } else {
+                player.vx *= Math.pow(0.25, dt);
+                player.vy *= Math.pow(0.25, dt);
+            }
+
+            player.x += player.vx * dt;
+            player.y += player.vy * dt;
+            player.wobblePhase += dt * (player.caffeineTimer > 0 ? 14 : 6);
+            player.radius = massToRadius(player.mass);
+
+            // Constrain player inside circular Petri dish
+            const pDist = Math.hypot(player.x, player.y);
+            if (pDist + player.radius > WORLD_RADIUS) {
+                const angle = Math.atan2(player.y, player.x);
+                player.x = Math.cos(angle) * (WORLD_RADIUS - player.radius);
+                player.y = Math.sin(angle) * (WORLD_RADIUS - player.radius);
+            }
+
+            // Update Camera smoothly with zoom-out as player grows
+            const targetZoom = Math.max(0.32, Math.min(1.05, 42 / (player.radius + 18)));
+            camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
+            camera.x += (player.x - camera.x) * Math.min(1, dt * 8);
+            camera.y += (player.y - camera.y) * Math.min(1, dt * 8);
+
+            // Track Peak Mass
+            if (player.mass > stats.peakMass) stats.peakMass = player.mass;
+
+            // Player vs Pellets
+            for (let i = pellets.length - 1; i >= 0; i--) {
+                const pel = pellets[i];
+                pel.pulse += dt * 4;
+                const d = Math.hypot(player.x - pel.x, player.y - pel.y);
+                if (d < player.radius + pel.radius * 0.6) {
+                    player.mass += pel.mass;
+                    sfx.playPop(380 + Math.random() * 240);
+                    spawnParticles(pel.x, pel.y, pel.color, 4, 80);
+                    pellets.splice(i, 1);
+                    spawnPellet();
+                }
+            }
+
+            // Player vs Powerups
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const pw = powerups[i];
+                pw.pulse += dt * 4.5;
+                const d = Math.hypot(player.x - pw.x, player.y - pw.y);
+                if (d < player.radius + pw.radius) {
+                    sfx.playPowerup();
+                    spawnParticles(pw.x, pw.y, pw.color, 18, 190);
+                    if (pw.type === 'vitamin') {
+                        player.shieldTimer = 8.0;
+                        addFloatingText(player.x, player.y - player.radius, 'VITAMIN SHIELD! 🍊', '#fb923c', 22);
+                        setNews(`${player.name} took Vitamin C! Immune to bigger bullies & pills for 8s!`);
+                    } else if (pw.type === 'caffeine') {
+                        player.caffeineTimer = 7.0;
+                        addFloatingText(player.x, player.y - player.radius, 'HYPER CAFFEINE! ☕', '#38bdf8', 22);
+                        setNews(`${player.name} drank an Espresso! Vibrating at illegal speeds!`);
+                    } else if (pw.type === 'cheeto') {
+                        const bonus = Math.max(18, player.mass * 0.16);
+                        player.mass += bonus;
+                        addFloatingText(player.x, player.y - player.radius, `+${Math.round(bonus)} CHEETO MASS! 🧀`, '#facc15', 22);
+                        setNews(`${player.name} ate a 5-second-rule Floor Cheeto and bulked up!`);
+                    }
+                    powerups.splice(i, 1);
+                    spawnPowerup();
+                }
+            }
+
+            // Player vs Antibiotic Hazards
+            for (let i = hazards.length - 1; i >= 0; i--) {
+                const hz = hazards[i];
+                hz.rot += hz.rotSpeed * dt;
+                const d = Math.hypot(player.x - hz.x, player.y - hz.y);
+                if (d < player.radius + hz.radius * 0.78) {
+                    if (player.shieldTimer > 0) {
+                        sfx.playPop(700);
+                        spawnParticles(hz.x, hz.y, '#fb7185', 16, 200);
+                        addFloatingText(hz.x, hz.y, 'BLOCKED PILL! 🛡️', '#fb923c', 20);
+                        hazards.splice(i, 1);
+                        spawnHazard();
+                    } else {
+                        sfx.playOuch();
+                        screenShake = 10;
+                        const lost = Math.max(8, player.mass * 0.24);
+                        player.mass = Math.max(14, player.mass - lost);
+                        spawnParticles(player.x, player.y, '#f43f5e', 20, 220);
+                        addFloatingText(player.x, player.y - player.radius, `YUCK! ANTIBIOTIC! -${Math.round(lost)}`, '#fb7185', 22);
+                        setNews(`BREAKING: ${player.name} swallowed an Antibiotic capsule and shrunk!`);
+                        hazards.splice(i, 1);
+                        spawnHazard();
+                    }
+                }
+            }
+
+            // Update Bots & Check Collisions
+            let nearbyThreat = false;
+            let nearbyPrey = false;
+
+            for (let i = bots.length - 1; i >= 0; i--) {
+                const b = bots[i];
+                b.wobblePhase += dt * 5.5;
+                b.radius = massToRadius(b.mass);
+                b.aiDecisionTimer -= dt;
+
+                // Check expression & AI steering
+                const distToPlayer = Math.hypot(player.x - b.x, player.y - b.y);
+                if (distToPlayer < 450) {
+                    if (player.mass > b.mass * 1.15) nearbyPrey = true;
+                    if (b.mass > player.mass * 1.15 && player.shieldTimer <= 0) nearbyThreat = true;
+                }
+
+                if (b.aiDecisionTimer <= 0) {
+                    b.aiDecisionTimer = 0.35 + Math.random() * 0.45;
+                    let bestAngle = b.aiTargetAngle;
+
+                    // React to player if close
+                    if (distToPlayer < 420) {
+                        const angleFromPlayer = Math.atan2(b.y - player.y, b.x - player.x);
+                        if (player.mass > b.mass * 1.15) {
+                            // Flee!
+                            bestAngle = angleFromPlayer + (Math.random() - 0.5) * 0.4;
+                            b.expression = 'scared';
+                        } else if (b.mass > player.mass * 1.15 && player.shieldTimer <= 0) {
+                            // Chase player!
+                            bestAngle = angleFromPlayer + Math.PI;
+                            b.expression = 'hungry';
+                        } else {
+                            b.expression = 'happy';
+                        }
+                    } else {
+                        b.expression = 'happy';
+                        // Seek nearest pellet
+                        let nearestPellet = null;
+                        let minPelDist = 300;
+                        for (let p = 0; p < pellets.length; p += 3) {
+                            const pd = Math.hypot(pellets[p].x - b.x, pellets[p].y - b.y);
+                            if (pd < minPelDist) {
+                                minPelDist = pd;
+                                nearestPellet = pellets[p];
+                            }
+                        }
+                        if (nearestPellet) {
+                            bestAngle = Math.atan2(nearestPellet.y - b.y, nearestPellet.x - b.x);
+                        } else {
+                            bestAngle += (Math.random() - 0.5) * 1.4;
+                        }
+                    }
+
+                    // Keep inside Petri Dish
+                    if (Math.hypot(b.x, b.y) > WORLD_RADIUS - b.radius - 120) {
+                        bestAngle = Math.atan2(-b.y, -b.x);
+                    }
+                    b.aiTargetAngle = bestAngle;
+                }
+
+                const bSpeed = Math.max(105, 255 - Math.pow(b.mass, 0.36) * 8);
+                b.lookAngle = b.aiTargetAngle;
+                b.x += Math.cos(b.aiTargetAngle) * bSpeed * dt;
+                b.y += Math.sin(b.aiTargetAngle) * bSpeed * dt;
+
+                // Bot eats pellets
+                for (let p = pellets.length - 1; p >= 0; p--) {
+                    if (Math.hypot(b.x - pellets[p].x, b.y - pellets[p].y) < b.radius) {
+                        b.mass += pellets[p].mass;
+                        pellets.splice(p, 1);
+                        spawnPellet();
+                        break;
+                    }
+                }
+
+                // Player vs Bot interaction
+                const dist = Math.hypot(player.x - b.x, player.y - b.y);
+                if (dist < Math.max(player.radius, b.radius) * 0.85) {
+                    if (player.mass > b.mass * 1.12) {
+                        // Player eats Bot!
+                        player.mass += b.mass * 0.82;
+                        stats.germsEaten++;
+                        sfx.playGulp();
+                        screenShake = 5;
+                        spawnParticles(b.x, b.y, b.color.main, 16, 200);
+                        const quip = QUIPS_EAT[Math.floor(Math.random() * QUIPS_EAT.length)];
+                        addFloatingText(b.x, b.y, `${quip} +${Math.round(b.mass * 0.82)}`, '#a3e635', 22);
+                        setNews(`${player.name} just devoured ${b.name} whole!`);
+                        bots.splice(i, 1);
+                        spawnBot(player.mass);
+                        continue;
+                    } else if (b.mass > player.mass * 1.12) {
+                        if (player.shieldTimer > 0) {
+                            // Bounce away safely when shielded
+                            const pushAngle = Math.atan2(player.y - b.y, player.x - b.x);
+                            player.vx = Math.cos(pushAngle) * 420;
+                            player.vy = Math.sin(pushAngle) * 420;
+                        } else {
+                            // Player gets eaten -> Game Over
+                            spawnParticles(player.x, player.y, player.color.main, 28, 250);
+                            triggerGameOver(`You were gobbled up by ${b.name}!`);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Bot vs Bot eating so the world feels alive
+            for (let i = bots.length - 1; i >= 0; i--) {
+                for (let j = i - 1; j >= 0; j--) {
+                    const b1 = bots[i];
+                    const b2 = bots[j];
+                    if (!b1 || !b2) continue;
+                    const d = Math.hypot(b1.x - b2.x, b1.y - b2.y);
+                    if (d < Math.max(b1.radius, b2.radius) * 0.8) {
+                        if (b1.mass > b2.mass * 1.18) {
+                            b1.mass += b2.mass * 0.75;
+                            bots.splice(j, 1);
+                            spawnBot(player.mass);
+                            break;
+                        } else if (b2.mass > b1.mass * 1.18) {
+                            b2.mass += b1.mass * 0.75;
+                            bots.splice(i, 1);
+                            spawnBot(player.mass);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Player facial expression
+            if (nearbyThreat) player.expression = 'scared';
+            else if (nearbyPrey) player.expression = 'hungry';
+            else player.expression = 'happy';
+
+            // Update Particles & Floating Texts
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.vx *= Math.pow(0.15, dt);
+                pt.vy *= Math.pow(0.15, dt);
+                pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        function updateHUD() {
+            if (!player) return;
+            document.getElementById('massDisplay').textContent = Math.floor(player.mass);
+
+            // Determine current evolution stage & progress bar
+            let stageIdx = 0;
+            for (let i = 0; i < EVOLUTION_STAGES.length; i++) {
+                if (player.mass >= EVOLUTION_STAGES[i].minMass) stageIdx = i;
+            }
+            const currStage = EVOLUTION_STAGES[stageIdx];
+            const nextStage = EVOLUTION_STAGES[stageIdx + 1];
+            document.getElementById('stageDisplay').textContent = currStage.title;
+
+            if (nextStage) {
+                const pct = ((player.mass - currStage.minMass) / (nextStage.minMass - currStage.minMass)) * 100;
+                document.getElementById('stageBar').style.width = `${Math.min(100, Math.max(6, pct))}%`;
+            } else {
+                document.getElementById('stageBar').style.width = '100%';
+            }
+
+            // Update Sneeze Dash button cooldown state
+            if (player.dashCooldown > 0) {
+                sneezeBtn.classList.add('opacity-60');
+                sneezeBtn.querySelector('div div:last-child').textContent = `RECHARGING (${player.dashCooldown.toFixed(1)}s)`;
+            } else {
+                sneezeBtn.classList.remove('opacity-60');
+                sneezeBtn.querySelector('div div:last-child').textContent = '[TAP / SPACE]';
+            }
+
+            // Active Buff Badges
+            const buffsDiv = document.getElementById('activeBuffs');
+            let buffHTML = '';
+            if (player.shieldTimer > 0) {
+                buffHTML += `<span class="bg-orange-500/90 text-white text-xs font-extrabold px-2.5 py-1 rounded-xl shadow">🍊 Shield ${player.shieldTimer.toFixed(1)}s</span>`;
+            }
+            if (player.caffeineTimer > 0) {
+                buffHTML += `<span class="bg-sky-500/90 text-white text-xs font-extrabold px-2.5 py-1 rounded-xl shadow">☕ Speed ${player.caffeineTimer.toFixed(1)}s</span>`;
+            }
+            buffsDiv.innerHTML = buffHTML;
+        }
+
+        // ==========================================
+        // 6. RENDERING ENGINE
+        // ==========================================
+        function draw() {
+            // Deep Petri Dish agar background
+            const bgGrad = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, 40,
+                canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.75
+            );
+            bgGrad.addColorStop(0, '#1e1042');
+            bgGrad.addColorStop(1, '#090414');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            // Camera Transform + Screen Shake
+            const shakeX = (Math.random() - 0.5) * screenShake;
+            const shakeY = (Math.random() - 0.5) * screenShake;
+            ctx.translate(canvas.width / 2 + shakeX, canvas.height / 2 + shakeY);
+            ctx.scale(camera.zoom, camera.zoom);
+            ctx.translate(-camera.x, -camera.y);
+
+            // Petri Dish Agar Floor Circle
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, WORLD_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(46, 22, 102, 0.45)';
+            ctx.fill();
+            ctx.lineWidth = 18;
+            ctx.strokeStyle = 'rgba(139, 92, 246, 0.35)';
+            ctx.stroke();
+
+            // Subtle Microscope Grid inside Petri Dish
+            ctx.clip();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.lineWidth = 2;
+            const gridSize = 140;
+            for (let gx = -WORLD_RADIUS; gx <= WORLD_RADIUS; gx += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(gx, -WORLD_RADIUS);
+                ctx.lineTo(gx, WORLD_RADIUS);
+                ctx.stroke();
+            }
+            for (let gy = -WORLD_RADIUS; gy <= WORLD_RADIUS; gy += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(-WORLD_RADIUS, gy);
+                ctx.lineTo(WORLD_RADIUS, gy);
+                ctx.stroke();
+            }
+
+            // Floating Agar Bubbles
+            bgBubbles.forEach(b => {
+                ctx.beginPath();
+                ctx.arc(
+                    b.x + Math.cos(b.phase) * 14,
+                    b.y + Math.sin(b.phase) * 14,
+                    b.r, 0, Math.PI * 2
+                );
+                ctx.fillStyle = `rgba(167, 139, 250, ${b.alpha})`;
+                ctx.fill();
+            });
+            ctx.restore();
+
+            // Draw Pellets (Protein Globs)
+            pellets.forEach(pel => {
+                const r = pel.radius + Math.sin(pel.pulse) * 1.4;
+                ctx.beginPath();
+                ctx.arc(pel.x, pel.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = pel.color;
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(pel.x - r * 0.3, pel.y - r * 0.3, r * 0.32, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+                ctx.fill();
+            });
+
+            // Draw Powerups
+            powerups.forEach(pw => {
+                const r = pw.radius + Math.sin(pw.pulse) * 3;
+                ctx.save();
+                ctx.translate(pw.x, pw.y);
+                ctx.beginPath();
+                ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fillStyle = pw.color;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(pw.emoji, 0, 1);
+                ctx.restore();
+            });
+
+            // Draw Antibiotic Pill Hazards
+            hazards.forEach(hz => {
+                ctx.save();
+                ctx.translate(hz.x, hz.y);
+                ctx.rotate(hz.rot);
+
+                // Danger aura
+                ctx.beginPath();
+                ctx.arc(0, 0, hz.radius + 6, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
+                ctx.fill();
+
+                // Two-tone pill capsule
+                const w = hz.radius * 1.65;
+                const h = hz.radius * 0.85;
+                ctx.beginPath();
+                ctx.roundRect(-w / 2, -h / 2, w / 2, h, [h / 2, 0, 0, h / 2]);
+                ctx.fillStyle = '#f43f5e';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.roundRect(0, -h / 2, w / 2, h, [0, h / 2, h / 2, 0]);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#1e1b4b';
+                ctx.beginPath();
+                ctx.roundRect(-w / 2, -h / 2, w, h, h / 2);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Draw Viruses sorted by size so bigger ones overlap smaller ones
+            const allViruses = player ? [...bots, player] : [...bots];
+            allViruses.sort((a, b) => a.mass - b.mass);
+            allViruses.forEach(v => drawCartoonVirus(v));
+
+            // Draw Particles
+            particles.forEach(pt => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+                ctx.fillStyle = pt.color;
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Draw Floating Humorous Text
+            floatingTexts.forEach(ft => {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, ft.life / (ft.maxLife * 0.5));
+                ctx.font = `700 ${ft.size}px 'Fredoka', sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(15, 10, 35, 0.85)';
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            });
+
+            ctx.restore(); // End world camera transform
+
+            // Render Floating Virtual Thumbstick on Mobile Touch
+            if (input.touchActive && gameState === 'PLAYING') {
+                drawTouchJoystick();
+            }
+
+            drawMinimap();
+        }
+
+        function drawTouchJoystick() {
+            const maxR = 56;
+            const dx = input.touchCurrX - input.touchStartX;
+            const dy = input.touchCurrY - input.touchStartY;
+            const dist = Math.hypot(dx, dy);
+            const clampedDist = Math.min(dist, maxR);
+            const angle = Math.atan2(dy, dx);
+            const knobX = input.touchStartX + Math.cos(angle) * clampedDist;
+            const knobY = input.touchStartY + Math.sin(angle) * clampedDist;
+
+            ctx.save();
+            // Outer base ring
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.strokeStyle = 'rgba(163, 230, 53, 0.45)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(input.touchStartX, input.touchStartY, maxR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Inner thumb knob
+            ctx.fillStyle = 'rgba(163, 230, 53, 0.65)';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(knobX, knobY, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawCartoonVirus(v) {
+            ctx.save();
+            ctx.translate(v.x, v.y);
+
+            // Edible (Green) vs Dangerous (Red) Indicator Ring around rival germs
+            if (!v.isPlayer && player && gameState === 'PLAYING') {
+                const ringRadius = v.radius + Math.max(12, v.radius * 0.34);
+                if (player.mass > v.mass * 1.12) {
+                    // Safe & delicious to eat -> Glowing Green Ring
+                    ctx.beginPath();
+                    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(2.5, v.radius * 0.07);
+                    ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
+                    ctx.stroke();
+                } else if (v.mass > player.mass * 1.12) {
+                    // Too big / Danger -> Warning Red Ring
+                    ctx.beginPath();
+                    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+                    ctx.lineWidth = Math.max(3, v.radius * 0.08);
+                    ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+                    ctx.stroke();
+                }
+            }
+
+            // Vitamin C Shield Bubble
+            if (v.shieldTimer > 0) {
+                ctx.beginPath();
+                ctx.arc(0, 0, v.radius * 1.32, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(251, 146, 60, 0.16)';
+                ctx.fill();
+                ctx.lineWidth = 3.5;
+                ctx.strokeStyle = '#fb923c';
+                ctx.stroke();
+            }
+
+            // Crown Protein Spikes around perimeter
+            const spikeLen = Math.max(8, v.radius * 0.28);
+            for (let i = 0; i < v.spikeCount; i++) {
+                const angle = (i / v.spikeCount) * Math.PI * 2 + v.wobblePhase * 0.15;
+                const wobble = Math.sin(v.wobblePhase + i * 1.7) * (v.radius * 0.05);
+                const baseR = v.radius - 3 + wobble;
+                const tipR = v.radius + spikeLen + wobble;
+
+                ctx.save();
+                ctx.rotate(angle);
+                ctx.beginPath();
+                ctx.moveTo(baseR, -Math.max(2.5, v.radius * 0.06));
+                ctx.lineTo(tipR, 0);
+                ctx.lineTo(baseR, Math.max(2.5, v.radius * 0.06));
+                ctx.closePath();
+                ctx.fillStyle = v.color.glow;
+                ctx.fill();
+
+                // Little bulb on the end of each virus spike
+                ctx.beginPath();
+                ctx.arc(tipR, 0, Math.max(3.5, v.radius * 0.09), 0, Math.PI * 2);
+                ctx.fillStyle = v.color.spike;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Soft-Body Wobbly Membrane Polygon
+            const segments = 28;
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+                const a = (i / segments) * Math.PI * 2;
+                const wave = Math.sin(a * 5 + v.wobblePhase) * (v.radius * 0.055) +
+                             Math.cos(a * 3 - v.wobblePhase * 1.3) * (v.radius * 0.035);
+                const r = v.radius + wave;
+                const px = Math.cos(a) * r;
+                const py = Math.sin(a) * r;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = v.color.main;
+            ctx.fill();
+            ctx.lineWidth = Math.max(3, v.radius * 0.07);
+            ctx.strokeStyle = v.color.glow;
+            ctx.stroke();
+
+            // Inner Cytoplasm Spots
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.beginPath();
+            ctx.arc(-v.radius * 0.34, -v.radius * 0.28, v.radius * 0.18, 0, Math.PI * 2);
+            ctx.arc(v.radius * 0.36, v.radius * 0.25, v.radius * 0.12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Expressive Googly Eyes!
+            const eyeOffsetX = v.radius * 0.28;
+            const eyeOffsetY = -v.radius * 0.12;
+            const eyeRadius = Math.max(5.5, v.radius * 0.21);
+            const lookDx = Math.cos(v.lookAngle) * (eyeRadius * 0.36);
+            const lookDy = Math.sin(v.lookAngle) * (eyeRadius * 0.36);
+
+            [-1, 1].forEach(side => {
+                const ex = side * eyeOffsetX;
+                const ey = eyeOffsetY;
+
+                // Sclera
+                ctx.beginPath();
+                ctx.arc(ex, ey, eyeRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.lineWidth = 1.8;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // Pupil
+                const pupilR = v.expression === 'scared' ? eyeRadius * 0.34 : eyeRadius * 0.5;
+                ctx.beginPath();
+                ctx.arc(ex + lookDx, ey + lookDy, pupilR, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+
+                // Eye sparkle
+                ctx.beginPath();
+                ctx.arc(ex + lookDx - pupilR * 0.3, ey + lookDy - pupilR * 0.3, pupilR * 0.3, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+            });
+
+            // Cartoon Mouth based on expression
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = Math.max(2, v.radius * 0.06);
+            ctx.lineCap = 'round';
+            const mouthY = v.radius * 0.26;
+
+            if (v.expression === 'hungry') {
+                // Big open chomp grin
+                ctx.beginPath();
+                ctx.arc(0, mouthY - 2, v.radius * 0.24, 0, Math.PI);
+                ctx.closePath();
+                ctx.fillStyle = '#4c0519';
+                ctx.fill();
+                ctx.stroke();
+            } else if (v.expression === 'scared') {
+                // Wavy panicked "O" mouth
+                ctx.beginPath();
+                ctx.ellipse(0, mouthY + 2, v.radius * 0.13, v.radius * 0.18, 0, 0, Math.PI * 2);
+                ctx.fillStyle = '#4c0519';
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                // Happy cheeky smile
+                ctx.beginPath();
+                ctx.arc(0, mouthY - 3, v.radius * 0.2, 0.15 * Math.PI, 0.85 * Math.PI);
+                ctx.stroke();
+            }
+
+            // Name Tag below/center
+            const fontSize = Math.max(11, Math.min(22, v.radius * 0.34));
+            ctx.font = `700 ${fontSize}px 'Nunito', sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = 'rgba(9, 4, 20, 0.85)';
+            ctx.strokeText(v.name, 0, v.radius + fontSize + 6);
+            ctx.fillStyle = v.isPlayer ? '#bef264' : '#ffffff';
+            ctx.fillText(v.name, 0, v.radius + fontSize + 6);
+
+            ctx.restore();
+        }
+
+        function drawMinimap() {
+            const size = minimapCanvas.width;
+            const half = size / 2;
+            minimapCtx.clearRect(0, 0, size, size);
+
+            // Dish boundary circle
+            minimapCtx.beginPath();
+            minimapCtx.arc(half, half, half - 4, 0, Math.PI * 2);
+            minimapCtx.fillStyle = 'rgba(30, 16, 66, 0.9)';
+            minimapCtx.fill();
+            minimapCtx.lineWidth = 1.5;
+            minimapCtx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+            minimapCtx.stroke();
+
+            const scale = (half - 6) / WORLD_RADIUS;
+
+            // Bots on radar (Red = bigger threat, Cyan = smaller snack)
+            bots.forEach(b => {
+                const mx = half + b.x * scale;
+                const my = half + b.y * scale;
+                minimapCtx.beginPath();
+                minimapCtx.arc(mx, my, Math.max(2, b.radius * scale), 0, Math.PI * 2);
+                if (player && b.mass > player.mass * 1.12) {
+                    minimapCtx.fillStyle = '#fb7185';
+                } else {
+                    minimapCtx.fillStyle = '#38bdf8';
+                }
+                minimapCtx.fill();
+            });
+
+            // Player dot on radar
+            if (player && gameState === 'PLAYING') {
+                const px = half + player.x * scale;
+                const py = half + player.y * scale;
+                minimapCtx.beginPath();
+                minimapCtx.arc(px, py, Math.max(3.5, player.radius * scale), 0, Math.PI * 2);
+                minimapCtx.fillStyle = '#a3e635';
+                minimapCtx.fill();
+                minimapCtx.lineWidth = 1.5;
+                minimapCtx.strokeStyle = '#ffffff';
+                minimapCtx.stroke();
+            }
+        }
+
+        // ==========================================
+        // 7. INPUT EVENT LISTENERS
+        // ==========================================
+        window.addEventListener('mousemove', e => {
+            if (!input.touchActive) {
+                input.mouseX = e.clientX;
+                input.mouseY = e.clientY;
+                input.pointerActive = true;
+            }
+        });
+        // Touch steering for mobile & tablet (Floating Virtual Thumbstick + Tap-to-Boost)
+        canvas.addEventListener('touchstart', e => {
+            if (e.changedTouches.length > 0 && input.touchId === null) {
+                const t = e.changedTouches[0];
+                input.touchId = t.identifier;
+                input.touchActive = true;
+                input.pointerActive = false;
+                input.touchStartX = t.clientX;
+                input.touchStartY = t.clientY;
+                input.touchCurrX = t.clientX;
+                input.touchCurrY = t.clientY;
+                input.touchStartTime = performance.now();
+                input.touchMoved = false;
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', e => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === input.touchId) {
+                    input.touchCurrX = t.clientX;
+                    input.touchCurrY = t.clientY;
+                    if (Math.hypot(t.clientX - input.touchStartX, t.clientY - input.touchStartY) > 14) {
+                        input.touchMoved = true;
+                    }
+                    break;
+                }
+            }
+        }, { passive: true });
+
+        function endTouchJoystick(e) {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === input.touchId) {
+                    const tapDuration = performance.now() - input.touchStartTime;
+                    if (gameState === 'PLAYING' && !input.touchMoved && tapDuration < 260) {
+                        triggerSneezeDash();
+                    }
+                    input.touchId = null;
+                    input.touchActive = false;
+                    break;
+                }
+            }
+        }
+        canvas.addEventListener('touchend', endTouchJoystick, { passive: true });
+        canvas.addEventListener('touchcancel', endTouchJoystick, { passive: true });
+
+        // Keyboard controls
+        window.addEventListener('keydown', e => {
+            input.keys[e.code] = true;
+            if (e.code === 'Space' && gameState === 'PLAYING') {
+                e.preventDefault();
+                triggerSneezeDash();
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            input.keys[e.code] = false;
+        });
+
+        // UI Button Hooks
+        startBtn.addEventListener('click', initGame);
+        menuBtn.addEventListener('click', returnToStartMenu);
+        restartBtn.addEventListener('click', initGame);
+        sneezeBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            triggerSneezeDash();
+        });
+        sneezeBtn.addEventListener('touchstart', e => {
+            e.stopPropagation();
+            e.preventDefault();
+            triggerSneezeDash();
+        }, { passive: false });
+
+        // ==========================================
+        // 8. MAIN ANIMATION LOOP
+        // ==========================================
+        let lastTime = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            spawnBackgroundBubbles();
+            for (let i = 0; i < 90; i++) spawnPellet();
+            for (let i = 0; i < 10; i++) spawnBot(30);
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
